@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#000000">
 <!-- raise this number whenever the page changes: the Android app then picks up the new page by itself (Updater.java) -->
-<meta name="ui-version" content="22">
+<meta name="ui-version" content="23">
 <title>听新闻</title>
 <style>
 :root{--bg:#fafafa;--fg:#111;--mute:#8a8a8e;--chip:#ececf0;--sheet:#fff;--btn:#111;--btnfg:#fff;--line:#e3e3e8;--track:#d9d9de}
@@ -557,8 +557,25 @@ setInterval(function(){
   var idle=now-lastMove;
   if(idle>2000&&!$('err').textContent){$('err').textContent='正在加载声音，请稍等…';stallMsg=true}
   if(idle>7000&&srcIdx+1<MIRRORS.length){lastMove=now;nextSource('卡住')}},500);
-function getEnv(v){return fetchAny(v.env,'text').then(function(s){if(!s)return null;var b=atob(s.trim()),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}).catch(function(){return null})}
-function getLines(v){return fetchAny(v.lines,'json').catch(function(){return[]})}
+/* v23 (2026-12-02, review #7): the text (lines.json) and the orb's curve (.env) come from the commit the list names
+   (data.rev), like the audio in srcFor(): a stale @main may not have a new edition's files yet. @main (REMOTE) stays
+   as the fallback. Each host gets 9 s. When the text still fails, it is tried again (retryLines). */
+var REV_HOSTS=['https://gcore.jsdelivr.net','https://testingcf.jsdelivr.net','https://fastly.jsdelivr.net'];
+function fetchRev(path,kind){
+  var list=(data&&data.rev?REV_HOSTS.map(function(h){return h+'/gh/Uomocapra/listen-0793b41dde@'+data.rev+'/'}):[]).concat(REMOTE),i=0;
+  return new Promise(function(res,rej){(function go(){if(i>=list.length)return rej(new Error('all failed'));
+    var c=window.AbortController?new AbortController():null,t=setTimeout(function(){if(c)c.abort()},9000);
+    fetch(list[i++]+path,{cache:'no-store',signal:c?c.signal:undefined})
+      .then(function(r){if(!r.ok)throw new Error(r.status);return kind==='json'?r.json():r.text()})
+      .then(function(x){clearTimeout(t);res(x)},function(){clearTimeout(t);go()})})()})}
+function getEnv(v){return fetchRev(v.env,'text').then(function(s){if(!s)return null;var b=atob(s.trim()),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}).catch(function(){return null})}
+function getLines(v){return fetchRev(v.lines,'json').catch(function(){return null})}  // null = not loaded
+/* v23: the text used to be fetched once per voice; when that failed the text page stayed empty and the contents
+   menu did nothing until the voice was changed. Now: again every 30 s, up to 4 times, while this voice is on. */
+var LINES_RETRY=30000;
+function retryLines(v,seq,n){if(n>=4)return;setTimeout(function(){if(seq!==loadSeq||lines.length)return;
+  getLines(v).then(function(a){if(seq!==loadSeq||lines.length)return;
+    if(a&&a.length){lines=a;render();if(showLyr)follow(true)}else retryLines(v,seq,n+1)})},LINES_RETRY)}
 var loadSeq=0;
 function commitSwitch(sg,idx){ // sg: +1 = the new ball comes from the left, -1 = from the right
   var n=ed.voices.length;if(idx==null)idx=(vi-sg+n)%n;if(idx===vi)return;
@@ -566,9 +583,9 @@ function commitSwitch(sg,idx){ // sg: +1 = the new ball comes from the left, -1 
   B.oth={pal:palTo,e:{fx:B.fx.x,fy:B.fy.x,rot:B.rot.x,ew:B.ew.x,len:B.len.x,open:1,smile:0,sweat:B.sweat}};B.nb=null;B.sweat=[];B.swOn=false;B.swNext=1e9;
   ['fx','fy','rot','ew','len','smile'].forEach(function(k){B[k].x=nbE[k];B[k].v=0});B.ew.t=1;B.len.t=1;B.smile.t=0;B.next=0;
   slide=slide-sg*slotD();slideV=0;B.mood={k:'lau',t0:(B.last||0)+0.35,dur:2.2};B.lauN=-1;useVoice(idx,true)}
-function useVoice(i,keepSentence){
+function useVoice(i,keepSentence,stand){ // stand: only standing in for a voice this edition lacks; keep prefs (v23)
   var wasPlaying=!A.paused,sent=(keepSentence&&lines.length)?lineAt(A.currentTime):-1,seq=++loadSeq;
-  vi=(i+ed.voices.length)%ed.voices.length;var v=V();prefs.voice=v.id;save();
+  vi=(i+ed.voices.length)%ed.voices.length;var v=V();if(!stand){prefs.voice=v.id;save()}
   palFrom=null;palTo=pal(v.id);palK=1;
   document.documentElement.style.setProperty('--acc',rgb(palTo.b));
   var short=v.name.split(' · ')[0]+(/slow$/.test(v.id)?'·慢':'');
@@ -579,7 +596,7 @@ function useVoice(i,keepSentence){
     if(seq!==loadSeq)return;wasPlaying=!A.paused;sent=(keepSentence&&lines.length)?lineAt(A.currentTime):-1;
     $('err').textContent='';var t=(keepSentence&&sent<0)?here():0;A.pause();trySource(0,false,t);
     getEnv(v).then(function(u){if(seq===loadSeq)env=u});
-    getLines(v).then(function(a){if(seq!==loadSeq)return;lines=a;render();
+    getLines(v).then(function(a){if(seq!==loadSeq)return;lines=a||[];render();if(!a)retryLines(v,seq,0);
       var go=function(){if(sent>=0&&lines[sent])A.currentTime=lines[sent][0]+0.01;if(wasPlaying){B.noIntro=1;A.play().catch(function(){})}if(showLyr)follow(true)};
       if(A.readyState>=1)go();else A.addEventListener('loadedmetadata',go,{once:true})});
     media()};
@@ -591,7 +608,7 @@ function media(){if(!('mediaSession' in navigator))return;try{var v=V();navigato
 function pick(i){
   ed=data.editions[i];$('title').textContent=ed.title;$('sub').textContent=ed.sub;
   $('dots').innerHTML=ed.voices.map(function(){return'<i></i>'}).join('');
-  var j=ed.voices.map(function(v){return v.id}).indexOf(prefs.voice);lines=[];useVoice(j<0?0:j,false)}
+  var j=ed.voices.map(function(v){return v.id}).indexOf(prefs.voice);lines=[];useVoice(j<0?0:j,false,j<0)}
 
 $('play').onclick=function(){if(A.paused&&allFailed){wantPlay=true;$('err').textContent='正在加载声音…';trySource(0,true,resumeAt);return}
   if(A.paused){wantPlay=true;$('err').textContent=A.readyState<1?'正在加载声音…':'';if(A.readyState<1){clearTimeout(srcTimer);srcTimer=setTimeout(function(){if(A.readyState<1)nextSource('timeout')},8000)}A.play().catch(function(e){lastErr=(e&&e.name)||'play';if(A.readyState<1)return;$('err').textContent='播不出来（'+lastErr+'），再点一次试试'})}else{wantPlay=false;A.pause()}};
@@ -750,9 +767,12 @@ function fetchIndex(){return hosts().then(function(H){
 var lastIdx=Date.now(),idxBusy=false;
 function stemsOf(d){return d.editions.map(function(e){return e.stem}).join()}
 function latest(){return hosts().then(function(H){return new Promise(function(res){var best=null,left=H.length;
-  H.forEach(function(b){fetch(b+'data/latest.json?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null})
+  /* v23 (review #13): 9 s per host like fetchIndex; a host that connected and never answered kept idxBusy on and
+     stopped the 3-minute checks */
+  H.forEach(function(b){var c=window.AbortController?new AbortController():null,t=setTimeout(function(){if(c)c.abort()},9000);
+    fetch(b+'data/latest.json?'+Date.now(),{cache:'no-store',signal:c?c.signal:undefined}).then(function(r){return r.ok?r.json():null})
     .then(function(d){if(d&&d.stems&&(!best||String(d.built)>String(best.built)))best=d}).catch(function(){})
-    .then(function(){if(--left===0)res(best)})})})})}
+    .then(function(){clearTimeout(t);if(--left===0)res(best)})})})})}
 function refreshIndex(force){
   if(!data||idxBusy||(!force&&(document.hidden||Date.now()-lastIdx<60e3)))return;lastIdx=Date.now();idxBusy=true;
   console.log('listen-check '+(force?'return':'timer')); // shows in the app's logcat (emulator test)
