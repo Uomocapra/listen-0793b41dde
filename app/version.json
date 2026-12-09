@@ -1,12 +1,12 @@
 {
- "code": 23,
- "name": "1.0.23",
- "size": 5353809,
- "sha256": "e959a6b2ddb0250864c19c255819e99bbb1e29b72f3d27c4b5988320f7c5da89",
- "note": "这一版：换了新图标，球球戴上耳机了；点球就能看文字。",
+ "code": 24,
+ "name": "1.0.24",
+ "size": 5364885,
+ "sha256": "4f9d17c1e981514b4dad934764dadf256741ced53ef62773b22ac890e346d530",
+ "note": "这一版更稳了：网断了再连上，左下角不会再多出 E3；万一哪天打不开，它会自己找修好的版本。",
  "urls": [
-  "https://gcore.jsdelivr.net/gh/Uomocapra/listen-0793b41dde@bad9a8a665c6208901dff8b65f9d4c92e54b10c5/app/tingxinwen.apk",
-  "https://testingcf.jsdelivr.net/gh/Uomocapra/listen-0793b41dde@bad9a8a665c6208901dff8b65f9d4c92e54b10c5/app/tingxinwen.apk",
-  "https://fastly.jsdelivr.net/gh/Uomocapra/listen-0793b41dde@bad9a8a665c6208901dff8b65f9d4c92e54b10c5/app/tingxinwen.apk"
+  "https://gcore.jsdelivr.net/gh/Uomocapra/listen-0793b41dde@feb58337b017e3a043ef55002da925ec9288b2c6/app/tingxinwen.apk",
+  "https://testingcf.jsdelivr.net/gh/Uomocapra/listen-0793b41dde@feb58337b017e3a043ef55002da925ec9288b2c6/app/tingxinwen.apk",
+  "https://fastly.jsdelivr.net/gh/Uomocapra/listen-0793b41dde@feb58337b017e3a043ef55002da925ec9288b2c6/app/tingxinwen.apk"
  ]
 }
